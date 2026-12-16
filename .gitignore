@@ -1,0 +1,20 @@
+# Rust
+examples/rust/target/
+examples/rust/bin/
+
+# TypeScript
+examples/typescript/node_modules/
+examples/typescript/dist/
+
+# Java
+examples/java/target/
+
+# Web
+web/node_modules/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS / editors
+.DS_Store

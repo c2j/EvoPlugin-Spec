@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/c2j/EvoPlugin-Spec/main/spec/plugin.schema.json",
+  "title": "EvoPlugin manifest (plugin.json, schema_version 1)",
+  "description": "Contract for an out-of-process EvoBuddy plugin. backend.command and workbench.web_dir must resolve inside the plugin root; that filesystem rule is enforced by the host loader, not by this schema.",
+  "type": "object",
+  "required": ["schema_version", "id"],
+  "anyOf": [
+    { "required": ["workbench"] },
+    { "required": ["backend"] }
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+      "description": "Must not equal a built-in route name (Assistant, Scheduled, Library, Plugins) in any letter case; the host refuses those."
+    },
+    "version": {
+      "type": "string",
+      "default": "0.0.0",
+      "description": "Display only; the host performs no version negotiation."
+    },
+    "nav": {
+      "type": "object",
+      "properties": {
+        "glyph": { "type": "string", "default": "" },
+        "label": { "type": "string", "default": "" },
+        "badge": { "type": "string", "default": "" }
+      }
+    },
+    "workbench": {
+      "type": "object",
+      "required": ["web_dir"],
+      "properties": {
+        "web_dir": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Directory inside the plugin root served as the workbench's static site."
+        },
+        "entry_html": {
+          "type": "string",
+          "default": "index.html",
+          "pattern": "^(?!.*\\.\\.)[^/\\\\]+$"
+        },
+        "layout_mode": {
+          "enum": ["takeover_main", "split_right"],
+          "default": "takeover_main"
+        },
+        "allow_chat_drawer": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "backend": {
+      "type": "object",
+      "required": ["command"],
+      "properties": {
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Executable file inside the plugin root, spawned directly (no shell). Relative to the plugin root."
+        },
+        "args": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "activation": {
+          "enum": ["on_open"],
+          "default": "on_open"
+        }
+      }
+    }
+  }
+}
