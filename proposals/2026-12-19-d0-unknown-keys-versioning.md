@@ -372,3 +372,20 @@ $.workbench.unknown_wb_key
 | 4 | 三方一致断言（schema / 登记表 / 宿主）落在 conformance 的哪个波次 | 后续 conformance 波次（`conformance/` 本波次禁触） |
 | 5 | 附录 B/C 差异稿的实际应用、宿主 parse 实现、探针实现 | 后续波次（本波次只交付决策记录） |
 | 6 | `layout_mode` 的 schema `enum` 与宿主值级宽容的既有分叉 | 后续波次裁决 |
+
+---
+
+## 附录 F：Owner 裁决记录（2026-12-19）
+
+owner 于 2026-12-19 审阅本记录后表示「同意推荐」，并将细项裁决委托 Coordinator 执行（要求做好审核、谨慎决策）。裁决如下：
+
+| 项 | 裁决 |
+| :-- | :-- |
+| 问题一（谁拒绝） | **采纳推荐 C**：双层——宿主 parse 层权威拒绝 + schema `additionalProperties: false` 镜像 |
+| 问题二（何时拒绝） | **采纳推荐 A**：发现即拒 + 被拒清单分区可见（含全部键路径、不参与同 id 竞争、重扫重校验、不掩盖其它校验错误） |
+| 未决 1（下界声明键） | 定名 **`engines`**，形状 `engines.evobuddy: ">=X.Y.Z"`（root 层登记键，读取先于未知键判定）；登记进 EvoBuddy#76 中央登记表；若与 Spec#2/#3 区块冲突，落地波次可再议 |
+| 未决 2（普查） | 归 D0 落地波次（c2j/EvoPlugin-Spec#7），作为**发布前 gate** |
+| 未决 3（破坏性披露） | README 语句 + spec 正文新增「破坏性变更」小节双承载；AGENTS.md 规则 2 张力按**显式例外**记录（owner 批准） |
+| 未决 4（三方一致断言） | 归 D0 落地后的 conformance 波次（c2j/EvoPlugin-Spec#7 范围内排期） |
+| 未决 5（差异稿应用） | 协议文本 + schema 差异稿应用归 **c2j/EvoPlugin-Spec#7**；宿主 parse 实现、普查、探针随后续波次跨仓协调 |
+| 未决 6（layout_mode 分叉） | **采 spec 现行值级宽容**：schema 撤下硬 `enum`、以 `description` 记录两个已识别值与宽容语义（镜像宿主行为，不构成新的行为变更） |
