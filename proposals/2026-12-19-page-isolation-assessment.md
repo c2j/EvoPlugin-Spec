@@ -390,3 +390,16 @@ e. 按 AGENTS.md 规则 10 把对抗探针收进仓库：跨插件 Origin、`sam
 * **未做任何实测**：本记录是规范文本 + 公开源码的静态分析，没有可运行的宿主环境做验证。
 * **未核验**"EvoBuddy 宿主（GTK + WebView）能否提供每插件独立 session / 进程"，故 §6 的 orca 路线
   只能作为待评估方向。
+
+---
+
+## 10. Owner 裁决记录（2026-12-19）
+
+owner 表示「同意推荐」，细项裁决委托 Coordinator 执行：
+
+1. **采纳「暂缓立项」**；§8 五条触发条件认可为重新评估条件。
+2. 前置小步（与端口无关，先行）转为 backlog issue：
+   - (a) 预算按 plugin id 记账 + 宿主级总闸 → c2j/EvoPlugin-Spec#5；
+   - (b)(c)(d)(e) Origin 精确匹配 / Sec-Fetch-Site 收紧 / 禁 CORS 头条款 / CSP 评估 / 对抗探针入库 → c2j/EvoPlugin-Spec#6。
+3. §8「若将来立项」的六条设计红线随本记录保留，立项时直接引用，不另行重复评审。
+4. D0 落地波次单列 c2j/EvoPlugin-Spec#7（与本评估无关，此处仅备查）。
