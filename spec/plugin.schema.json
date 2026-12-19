@@ -2,13 +2,33 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/c2j/EvoPlugin-Spec/main/spec/plugin.schema.json",
   "title": "EvoPlugin manifest (plugin.json, schema_version 1)",
-  "description": "Contract for an out-of-process EvoBuddy plugin. backend.command and workbench.web_dir must resolve inside the plugin root; that filesystem rule is enforced by the host loader, not by this schema. The key set is closed: unknown keys at any level make the whole manifest invalid, and the host refuses to load it (per-key host-version lower bounds live in the EvoBuddy#76 registry). The optional root engines.evobuddy declares the host-version lower bound required by the manifest.",
+  "description": "Contract for an out-of-process EvoBuddy plugin. backend.command and workbench.web_dir must resolve inside the plugin root; that filesystem rule is enforced by the host loader, not by this schema. The key set is closed: unknown keys at any level make the whole manifest invalid, and the host refuses to load it (per-key host-version lower bounds live in the EvoBuddy#76 registry). The optional root engines.evobuddy declares the host-version lower bound required by the manifest. Optional root capabilities and execution are phase-1 transparency declarations (not permission restrictions); phase-2 host approval is defined in spec section 6.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "id"],
   "anyOf": [
     { "required": ["workbench"] },
     { "required": ["backend"] }
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": { "execution": { "const": "declarative" } },
+        "required": ["execution"]
+      },
+      "then": {
+        "not": { "required": ["backend"] }
+      }
+    },
+    {
+      "if": {
+        "properties": { "execution": { "const": "backend" } },
+        "required": ["execution"]
+      },
+      "then": {
+        "required": ["backend"]
+      }
+    }
   ],
   "properties": {
     "schema_version": {
@@ -90,6 +110,23 @@
           "description": "Host-version lower bound as a semver range (e.g. \">=0.7.40\"). Read before unknown-key rejection; Since is the D0 landing host version, to be backfilled from the EvoBuddy#76 registry."
         }
       }
+    },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
+      },
+      "default": [],
+      "description": "Declared capability identifiers (e.g. \"schedule.write\", \"secrets.own\") shown transparently in phase 1. Omission means the empty set (no capability declared), which is distinct from the system.init protocol capability negotiation. Duplicate, over-limit or syntactically invalid entries reject the whole manifest; syntactically valid unknown names are displayed verbatim and grant no host interface. Limits and pattern are proposed values pending owner confirmation. Since is to be backfilled from the EvoBuddy#76 registry."
+    },
+    "execution": {
+      "enum": ["declarative", "backend"],
+      "description": "Execution tier declaration: \"declarative\" (no backend) or \"backend\" (full-privilege backend process). Omission is inferred from manifest shape: backend present => \"backend\", otherwise \"declarative\". Explicit consistency with manifest shape is required; unknown values reject the whole manifest. A phase-1 transparency declaration, not a permission restriction. Since is to be backfilled from the EvoBuddy#76 registry."
     }
   }
 }
