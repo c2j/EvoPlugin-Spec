@@ -2,8 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/c2j/EvoPlugin-Spec/main/spec/plugin.schema.json",
   "title": "EvoPlugin manifest (plugin.json, schema_version 1)",
-  "description": "Contract for an out-of-process EvoBuddy plugin. backend.command and workbench.web_dir must resolve inside the plugin root; that filesystem rule is enforced by the host loader, not by this schema.",
+  "description": "Contract for an out-of-process EvoBuddy plugin. backend.command and workbench.web_dir must resolve inside the plugin root; that filesystem rule is enforced by the host loader, not by this schema. The key set is closed: unknown keys at any level make the whole manifest invalid, and the host refuses to load it (per-key host-version lower bounds live in the EvoBuddy#76 registry). The optional root engines.evobuddy declares the host-version lower bound required by the manifest.",
   "type": "object",
+  "additionalProperties": false,
   "required": ["schema_version", "id"],
   "anyOf": [
     { "required": ["workbench"] },
@@ -27,6 +28,7 @@
     },
     "nav": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "glyph": { "type": "string", "default": "" },
         "label": { "type": "string", "default": "" },
@@ -35,6 +37,7 @@
     },
     "workbench": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["web_dir"],
       "properties": {
         "web_dir": {
@@ -48,8 +51,8 @@
           "pattern": "^(?!.*\\.\\.)[^/\\\\]+$"
         },
         "layout_mode": {
-          "enum": ["takeover_main", "split_right"],
-          "default": "takeover_main"
+          "default": "takeover_main",
+          "description": "Recognized values are \"split_right\" and \"takeover_main\". Value-level tolerance mirrors the host: any other value (or absence) is treated as \"takeover_main\"."
         },
         "allow_chat_drawer": {
           "type": "boolean",
@@ -59,6 +62,7 @@
     },
     "backend": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["command"],
       "properties": {
         "command": {
@@ -74,6 +78,16 @@
         "activation": {
           "enum": ["on_open"],
           "default": "on_open"
+        }
+      }
+    },
+    "engines": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "evobuddy": {
+          "type": "string",
+          "description": "Host-version lower bound as a semver range (e.g. \">=0.7.40\"). Read before unknown-key rejection; Since is the D0 landing host version, to be backfilled from the EvoBuddy#76 registry."
         }
       }
     }

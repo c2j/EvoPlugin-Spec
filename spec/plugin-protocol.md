@@ -42,17 +42,61 @@ EvoBuddy 外部插件与宿主之间**只有两个契约**：`plugin.json` 清�
 
 机器可读的 JSON Schema 见 [`spec/plugin.schema.json`](plugin.schema.json)。
 
-| 字段 | 必填 | 规则 |
-| :-- | :-- | :-- |
-| `schema_version` | 是 | 目前只接受整数 `1` |
-| `id` | 是 | 1–64 字符，`[A-Za-z0-9_-]`，首字符必须字母数字；不得等于内置路由名（`Assistant` / `Scheduled` / `Library` / `Plugins`，大小写不敏感）；同 id 只取第一个发现者 |
-| `version` | 否 | 缺省 `0.0.0`，仅展示用，宿主不做版本协商 |
-| `nav.glyph` / `nav.label` / `nav.badge` | 否 | 导航行三字段，缺省空串 |
-| `workbench` | 二选一 | 有则必须是对象；`web_dir` 必填，canonicalize 后必须仍位于插件根内且是目录；`entry_html` 缺省 `index.html`，不得含 `/`、`\`、`..`；`layout_mode` 只认 `split_right`，其余（含缺省）为 `takeover_main`；`allow_chat_drawer` 缺省 `false` |
-| `backend` | 二选一 | 有则必须是对象；`command` 必填，canonicalize 后必须位于插件根内且是文件；`args` 为字符串数组；`activation` 目前只有 `on_open`（缺省同） |
+| 字段 | 必填 | Since | 规则 |
+| :-- | :-- | :-- | :-- |
+| `schema_version` | 是 | `0.7.40` | 目前只接受整数 `1`；未知键不改变 `schema_version` 语义 |
+| `id` | 是 | `0.7.40` | 1–64 字符，`[A-Za-z0-9_-]`，首字符必须字母数字；不得等于内置路由名（`Assistant` / `Scheduled` / `Library` / `Plugins`，大小写不敏感）；同 id 只取第一个发现者；**被拒清单不参与 id 竞争** |
+| `version` | 否 | `0.7.40` | 缺省 `0.0.0`，仅展示用，宿主不做版本协商 |
+| `nav.glyph` / `nav.label` / `nav.badge` | 否 | `0.7.40` | 导航行三字段，缺省空串 |
+| `workbench` | 二选一 | `0.7.40` | 有则必须是对象；`web_dir` 必填，canonicalize 后必须仍位于插件根内且是目录；`entry_html` 缺省 `index.html`，不得含 `/`、`\`、`..`；`layout_mode` 只认 `split_right`，其余（含缺省）为 `takeover_main`；`allow_chat_drawer` 缺省 `false` |
+| `backend` | 二选一 | `0.7.40` | 有则必须是对象；`command` 必填，canonicalize 后必须位于插件根内且是文件；`args` 为字符串数组；`activation` 目前只有 `on_open`（缺省同） |
+| `engines` | 否 | D0 落地宿主版本（宿主实现波次回填 #76 登记表） | root 层对象 `{ "evobuddy": ">=X.Y.Z" }`：`evobuddy` 为 semver 区间字符串，声明宿主版本下界；`engines` 只登记 `evobuddy` 键。读取先于未知键判定；宿主认识 `engines` 时用于未知键错误消息的精确下界提示；不改变 `schema_version` 协商与键的默认语义 |
+
+> `Since` 列是**宿主版本下界**（宿主版本 ≥ `Since` 才认识该键），精确值以 EvoBuddy#76
+> 中央登记表为准；本表与 `plugin.schema.json` 只做镜像，冲突以登记表为准。现存 16 个清单键的
+> 基线值均为 `0.7.40`（#76 登记表 §3/§4：清单四层 16 键随 M1.2 外部插件加载器于 `v0.7.40`
+> 首次发布）；`0.4.0` 是内置贡献点（`nav` 等）的 `Since`，不是清单键的下界。`engines` 的
+> `Since` 是占位，待宿主实现波次回填 #76 登记表。
 
 `workbench` 与 `backend` 至少要有一个，否则清单无效。**导航行来自清单本身**，与后端进程
 能否启动无关：后端损坏时导航项仍在、前端仍可渲染，只有 `rpc.invoke` 才会报错。
+
+### 未知键与版本下限
+
+* 清单键集合是**封闭**的：root / `nav` / `workbench` / `backend` 四层的未知键一律**整份清单
+  拒载**——不丢键后继续，不提供"忽略未知键"的开关或环境变量。
+* 键名大小写敏感：`Nav` 不是 `nav`，按未知键拒（防大小写别名混淆）。
+* 拒绝报告一次性给出**全部**未知键路径（`$.workbench.foo` 形式），不"改一个报一个"；并同时
+  给出清单的其它校验错误（未知键错误不得掩盖路径逃逸等安全类错误）。
+* 拒绝发生在**发现阶段**（启动扫描与「重新扫描」）：被拒清单不登记 id、不派生 token、不生成
+  路由、不拉起后端、不写 `plugin-state.json`；但必须在「插件」页「被拒清单」分区与一行结构化
+  日志中可见（含插件根、键路径列表、宿主版本、建议动作）。**被拒清单不参与同 id 竞争**（同 id
+  的下一个合法候选可以登记）。重新扫描必须**重新校验**，不缓存"已拒"。
+* **`engines` 读取规则**：root 层可选键 `engines`（见 §1 字段表，形状
+  `{ "engines": { "evobuddy": ">=X.Y.Z" } }`）必须在未知键判定**之前**读取；`engines` 对象
+  也只认 `evobuddy` 键，未知子键按未知键路径（`$.engines.<key>`）报告。宿主认识 `engines` 且
+  清单声明了 `engines.evobuddy` 时，未知键错误消息按「requires EvoBuddy ≥ X」口径给出**精确
+  下界**；清单未声明下界、宿主不认识 `engines` 或声明形状非法时，只给 EvoBuddy#76 登记表 /
+  本文 §1 字段表指针，**不编造版本号**；声明下界 ≤ 本宿主却仍出现未知键时，按"键未登记"的
+  作者侧错误报告（指向登记表而不是"升级宿主"）。
+* **Bootstrap 窗口**：`engines` 本身是 v1 内新增键，同样受未知键即拒约束——早于 D0 的宿主连它
+  一起拒，只能给出未声明下界的泛化提示；精确下限提示只在认识 `engines` 的宿主上生效。
+* 本节只约束**清单键**；§2.6 能力名求交仍丢弃未知名字，§2.2 `host.action` 未知 type 仍回
+  `plugin.action_rejected`，值级宽容（如 `layout_mode` 非 `split_right` 视为 `takeover_main`）
+  不变。
+
+### 破坏性变更
+
+* **未知键即拒是 `schema_version = 1` 内的宿主行为级破坏性变更。** 按本仓 AGENTS.md 规则 2，
+  破坏性变更本应大版本升级并在 README 声明；owner 已批准以**显式例外**承载披露：不改变
+  `schema_version` 语义（宿主继续硬拒 `!= 1`），改由三处共同披露——**宿主版本下界**
+  （`Since` 列与 `engines`）、[README](../README.md)「规范」节的声明、以及本节。
+* 影响面：作者私有键（如 `_comment`）、拼错键名、提前试用未登记键的清单在 D0 之后的宿主上
+  一律整份拒载；确需保留的键必须经 EvoBuddy#76 中央登记表登记为正式键并带 `Since`。
+* 老宿主（D0 之前）不认识 `engines` 且仍忽略未知键——这是 D0 §4.4 已写明的 bootstrap 窗口。
+* 本仓库 `examples/*/plugin.json` 键集合全部在已知键内，无需迁移。
+* 时序：本仓先落协议文本与 schema；宿主 parse 实现与 #76 登记表的 `engines` 条目在后续波次
+  跟进，期间 schema / 宿主 / 登记表三方会短暂不同步，最终由后续 conformance 三方一致断言收口。
 
 ### 发现与安装位置
 

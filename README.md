@@ -88,6 +88,9 @@ EVOBUDDY_PLUGIN_DIRS=/path/to/EvoPlugin-Spec/examples/python \
 
 * **清单**：`schema_version: 1`、`id`、`nav`、`workbench`（静态前端目录）与 `backend`
   （插件根内的可执行文件）至少有一个。
+* **破坏性披露**：v1 清单未知键自宿主版本 X 起拒载（X = D0 落地宿主版本，宿主实现波次回填 #76
+  登记表）；root 可选 `engines.evobuddy` 声明宿主版本下界，详见
+  [spec/plugin-protocol.md](spec/plugin-protocol.md) §1「未知键与版本下限」与「破坏性变更」。
 * **进程协议**：一行一帧 UTF-8 JSON，单帧上限 8 MiB；`system.init`（15s）/ `rpc.invoke`（60s）/
   `system.shutdown`（2s 宽限）；超过 1 MiB 的载荷走 `$eb_file` 引用。
 * **能力协商**：`system.init` result 里的 `supported_protocol` 与 `capabilities` 决定
