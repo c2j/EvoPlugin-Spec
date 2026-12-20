@@ -1,0 +1,468 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/c2j/EvoPlugin-Spec/registry/host-invoke-methods.schema.json",
+  "title": "EvoBuddy host.invoke mutation=true registry (format_version 1)",
+  "description": "Closed schema for registry/host-invoke-methods.json. Breaking changes to required top-level keys, six-tuple entry keys/types, or field semantics increment format_version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format_version",
+    "kind",
+    "format_contract",
+    "authority",
+    "spec_anchor",
+    "updated",
+    "status",
+    "entries_count",
+    "since_basis",
+    "idempotency_policy",
+    "approval_upgrade_policy",
+    "capabilities",
+    "methods",
+    "read_only_counterparts_snapshot",
+    "annotations",
+    "preconditions",
+    "suggested_opening_sequence",
+    "handoff_contract"
+  ],
+  "properties": {
+    "format_version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "evobuddy-host-invoke-method-registry"
+    },
+    "format_contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "current_version",
+        "compatibility",
+        "additive_changes",
+        "schema",
+        "validator",
+        "updated_format"
+      ],
+      "properties": {
+        "current_version": {
+          "const": 1
+        },
+        "compatibility": {
+          "type": "string",
+          "minLength": 1
+        },
+        "additive_changes": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schema": {
+          "const": "registry/host-invoke-methods.schema.json"
+        },
+        "validator": {
+          "const": "registry/validate_registry.py"
+        },
+        "updated_format": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "authority": {
+      "const": "https://github.com/c2j/EvoPlugin-Spec/blob/main/registry/host-invoke-methods.json"
+    },
+    "spec_anchor": {
+      "const": "spec/plugin-protocol.md §6.1, §6.2, §6.5, §6.6 (incl. §6.6.2, §6.6.3), §6.7.1, §6.7.2, §6.7.3"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "status": {
+      "const": "registered_candidates_not_open"
+    },
+    "entries_count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "since_basis": {
+      "type": "string",
+      "minLength": 1
+    },
+    "idempotency_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "definition_domain",
+        "excludes",
+        "statement",
+        "applies_to",
+        "provenance",
+        "protocol_note"
+      ],
+      "properties": {
+        "definition_domain": {
+          "const": "keyring_business_state"
+        },
+        "excludes": {
+          "type": "string",
+          "minLength": 1
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "applies_to": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
+          }
+        },
+        "provenance": {
+          "const": "registry_engineering_interpretation_pending_owner_ratification"
+        },
+        "protocol_note": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "approval_upgrade_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schedule.write", "secrets.own"],
+      "properties": {
+        "schedule.write": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["trigger", "rule", "required_behavior", "owner_ratification_status"],
+          "properties": {
+            "trigger": {
+              "type": "string",
+              "minLength": 1
+            },
+            "rule": {
+              "const": "fail_closed_force_reapproval"
+            },
+            "required_behavior": {
+              "type": "string",
+              "minLength": 1
+            },
+            "owner_ratification_status": {
+              "const": "pending_owner_ratification"
+            }
+          }
+        },
+        "secrets.own": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["trigger", "rule", "required_behavior", "owner_ratification_status"],
+          "properties": {
+            "trigger": {
+              "type": "string",
+              "minLength": 1
+            },
+            "rule": {
+              "const": "owner_adjudication_required_before_activation"
+            },
+            "required_behavior": {
+              "type": "string",
+              "minLength": 1
+            },
+            "owner_ratification_status": {
+              "const": "pending_owner_ratification"
+            }
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "catalog_status", "methods", "methods_scope", "notes"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$",
+            "maxLength": 64
+          },
+          "catalog_status": {
+            "enum": ["candidate_not_in_host_catalog", "in_host_catalog"]
+          },
+          "methods": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
+            }
+          },
+          "methods_scope": {
+            "const": "this_batch_mutation_candidates_only"
+          },
+          "notes": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "methods": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "allOf": [
+          {"$ref": "#/$defs/sixTuple"},
+          {"properties": {"mutation": {"const": true}}}
+        ]
+      }
+    },
+    "read_only_counterparts_snapshot": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "allOf": [
+          {"$ref": "#/$defs/sixTuple"},
+          {"properties": {"mutation": {"const": false}}}
+        ]
+      }
+    },
+    "annotations": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
+      },
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$": {
+          "$ref": "#/$defs/annotation"
+        }
+      },
+      "additionalProperties": false
+    },
+    "preconditions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "status", "detail"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^P[0-9]+$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": ["open", "open_parallel_worker", "met_for_approval_infrastructure_only"]
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "suggested_opening_sequence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "handoff_contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "canonical_path",
+        "human_doc",
+        "schema_path",
+        "validator_path",
+        "format_version_rules",
+        "methods_entries_exact_keys",
+        "host_field_mapping",
+        "header_contract",
+        "rules"
+      ],
+      "properties": {
+        "canonical_path": {
+          "const": "registry/host-invoke-methods.json"
+        },
+        "human_doc": {
+          "const": "registry/host-invoke-methods.md"
+        },
+        "schema_path": {
+          "const": "registry/host-invoke-methods.schema.json"
+        },
+        "validator_path": {
+          "const": "registry/validate_registry.py"
+        },
+        "format_version_rules": {
+          "type": "string",
+          "minLength": 1
+        },
+        "methods_entries_exact_keys": {
+          "const": ["service", "method", "capability", "mutation", "idempotent", "Since"]
+        },
+        "host_field_mapping": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["Since"],
+          "properties": {
+            "Since": {
+              "const": "since"
+            }
+          }
+        },
+        "header_contract": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["authority", "spec_anchor", "updated", "validation"],
+          "properties": {
+            "authority": {
+              "type": "string",
+              "minLength": 1
+            },
+            "spec_anchor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "updated": {
+              "type": "string",
+              "minLength": 1
+            },
+            "validation": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "rules": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sixTuple": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["service", "method", "capability", "mutation", "idempotent", "Since"],
+      "properties": {
+        "service": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "method": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "mutation": {
+          "type": "boolean"
+        },
+        "idempotent": {
+          "type": "boolean"
+        },
+        "Since": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        }
+      }
+    },
+    "annotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "summary",
+        "params_shape",
+        "result_shape",
+        "side_effects",
+        "failure_strategy",
+        "dual_methods",
+        "dual_relation",
+        "open_blockers"
+      ],
+      "properties": {
+        "status": {
+          "const": "candidate_not_open"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "params_shape": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "result_shape": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "side_effects": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "failure_strategy": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "dual_methods": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
+          }
+        },
+        "dual_relation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "open_blockers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}
