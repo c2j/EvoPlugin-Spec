@@ -100,7 +100,7 @@ EVOBUDDY_PLUGIN_DIRS=/path/to/EvoPlugin-Spec/examples/python \
   `execution`（`declarative` / `backend`）在阶段一是纯透明度展示，不改变后端进程的实际权限；
   阶段二由宿主保存的用户批准状态按 `{capabilities 集合, execution 档, 内容 hash}` 指纹授权，
   仅约束经宿主的受控接口（非 OS 沙箱）。受控接口帧 `host.invoke`（请求-响应）与
-  `{service, method, capability, mutation, Since}` 登记表条目格式见
+  `{service, method, capability, mutation, idempotent, Since}` 六元组登记表条目格式见
   [spec/plugin-protocol.md](spec/plugin-protocol.md) §6.7；内容完整性覆盖范围、复核时机、
   TOCTOU 与降级语义见 §6.6。
 * **页面协议**：前端由宿主以每插件派生的 capability URL 提供静态服务、注入
