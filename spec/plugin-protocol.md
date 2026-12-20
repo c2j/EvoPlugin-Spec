@@ -167,9 +167,12 @@ UTF-8，单帧上限 8 MiB**（`MAX_FRAME`；换行符是分隔符，不计入�
 `system.init` 的 result 与能力协商规则见 §2.6。`rpc.invoke` 的 `cmd` 由插件自定义；约定：
 
 **插件 → 宿主方向（`host.invoke`，§6.7）的预算**：宿主侧响应预算 60s（建议值，待 owner 确认，
-与 `rpc.invoke` 同级）；插件侧超时窗口**最低 60s**——插件不得在 60s 内把无响应判定为失败或
-据此自动重试。超时后调用处于“结果未知”状态（§6.7.1），与宿主 `kind=timeout` 错误的确定性
-规则（仅在确认未执行时返回）共同约束，避免重复副作用。
+与 `rpc.invoke` 同级）；插件侧超时窗口**最低 60s**（建议与宿主同值；窗口略大于宿主预算更稳，
+同值时的边界竞态由 `idempotent=false` 禁止自动重试兜住，§6.7.2）——插件不得在 60s 内把无响应
+判定为失败或据此自动重试。**60s 只约束“能给出确定 result/error”的正常响应时限，不是硬期限**：
+结果未知（服务仍在途且无法确认未执行）时，宿主必须继续等待直至完成取消/回滚或得到确定结果，
+不得因 60s 到期回任何“未知”类 error（`kind=timeout` 仅在确认未执行时返回，§6.7.1）；插件超时
+后同样只是进入“结果未知”等待状态，不构成协议级结果。
 
 * `job.start` `{name}` → 立即回 `{jobId}`，随后异步发 4 条 `job.progress` 事件
   （`pct` 依次 25/50/75/100，间隔约 400 ms）。
@@ -600,8 +603,9 @@ fingerprint = { capabilities: 规范化排序后的能力集合,
 * **整组批准**：批准针对整个当前指纹的完整声明集合与 execution 档，本规范不定义“只批准部分
   能力”的语义（若未来要支持逐项勾选，须另行定义并同步 schema 与文本）。
 * **状态枚举**（展示/查询用）：`approved`（已批准）、`pending`（待批准：无批准记录或需重审）、
-  `revoked`（用户撤销）、`invalid`（指纹不匹配：声明或内容变化）、`unavailable`（内容完整性
-  不可用，§6.6）。
+  `revoked`（用户撤销）、`invalid`（指纹不匹配：批准指纹中的声明集合 / `execution` 档与当前
+  声明失配）、`unavailable`（宿主无法评估批准状态或内容完整性不可用：批准存储损坏、无法
+  计算/读取哈希等，§6.6）。`unavailable` 映射到拒因 `integrity_unavailable`（§6.5 映射表）。
 
 **宿主侧存储扩展（建议形状，宿主实现波次落地；字段名可微调，语义字段不得缺失）**：扩展
 `~/.evobuddy/plugin-state.json`，保留现有 `schema_version` 与 `disabled` 语义不变，新增只增字段：
@@ -622,6 +626,8 @@ fingerprint = { capabilities: 规范化排序后的能力集合,
   "last_rejections": {
     "<id>": {
       "interface": "host.invoke",
+      "service": "schedule",
+      "method": "schedule",
       "capability": "schedule.write",
       "reason": "not_approved",
       "code": -32000,
@@ -666,16 +672,20 @@ fingerprint = { capabilities: 规范化排序后的能力集合,
 | 前置状态 / 条件 | reason |
 | :-- | :-- |
 | 插件被禁用（§2.7，禁用检查最优先） | `disabled`（沿用既有 `-32000 插件 '<id>' 已被禁用` 文案，不替换为批准类拒因） |
-| 登记表 `capability` 不在插件声明集合内 | `undeclared` |
+| 登记表 `capability` 不在插件当前声明集合内 | `undeclared` |
 | 无批准记录或批准状态为 `pending` | `not_approved` |
 | 批准状态为 `revoked` | `revoked` |
-| 批准状态为 `invalid`（声明或内容哈希变化致指纹失配） | `fingerprint_changed` |
-| 批准状态为 `approved` 但内容复核失败 | `fingerprint_changed` |
-| 完整性不可用（无法计算/读取哈希） | `integrity_unavailable` |
+| 批准状态为 `invalid`（批准指纹中的声明集合或 `execution` 档与当前声明失配） | `fingerprint_changed` |
+| 批准状态为 `approved` 但当前声明集合 / `execution` 档与批准指纹失配（含声明新增了批准指纹中没有的能力） | `fingerprint_changed` |
+| 哈希可计算且与批准 `content_hash` 不一致（内容复核失败） | `fingerprint_changed` |
+| 无法计算/读取哈希，或批准存储不可评估（完整性不可用） | `integrity_unavailable` |
 | 批准状态为 `approved` 且指纹与内容复核全部通过 | 不拒绝，进入执行 |
 
-`state = unavailable`（宿主无法评估批准状态，如批准存储损坏）归 `integrity_unavailable`；
-`disabled` 与 `undeclared` 的判定不依赖批准状态存在与否，按闸门顺序先于批准状态检查。
+第 5 步（自 `not_approved` 行起）各行按**列示行序**为规范评估优先级；`内容复核失败` 与
+`完整性不可用` 两行按定义互斥（哈希可计算性二值，不会同时成立），故无论按何种顺序评估结果
+均唯一。`state = unavailable`（宿主无法评估批准状态，如批准存储损坏）归
+`integrity_unavailable`；`disabled` 与 `undeclared` 的判定不依赖批准状态存在与否，按闸门顺序
+先于批准状态检查。
 
 **拒绝响应、事件与兜底**：
 
@@ -687,8 +697,11 @@ fingerprint = { capabilities: 规范化排序后的能力集合,
 * 页面仍在连接时，宿主向该插件 SSE 推送 `plugin.call_rejected`（§2.6）：
   `{ "interface": "host.invoke", "service": "...", "method": "...", "capability": "...", "reason": "undeclared|not_approved|revoked|fingerprint_changed|integrity_unavailable|disabled", "code": -32000, "at": "<时间>" }`
   （`interface` 标识受控通道，`service`/`method` 标识请求目标，与 `error.data` 中的同名成员
-  取值一致——`disabled` 场景两者均为 `null`，见 §6.7.3；`at` 格式与字段微调归宿主实现波次，
-  但 `reason` 必须可机器区分）。授权拒绝类
+  取值一致；`at` 格式与字段微调归宿主实现波次，
+  但 `reason` 必须可机器区分）。**`disabled` 场景的字段值**（两节统一，§6.7.3 同）：闸门第 1 步
+  先于登记表查找与形状校验，故 `capability` 恒为 `null`；`service`/`method` 取帧 `params`
+  中可提取的同名字段（原样字符串），缺失或类型不符时为 `null`；`message` 仍为既有禁用文案。
+  授权拒绝类
   `-32000`（含 `disabled`）必须推送事件并写兜底记录；服务执行失败类（`kind`，§6.7.3）
   **不**推送 `plugin.call_rejected`、**不**写兜底记录——它不是授权拒绝，`kind` 只存在于
   `error.data` 中。
@@ -792,7 +805,7 @@ ScheduleService，EvoBuddy#77），替代继续膨胀 `host.action` 封闭 type 
 | :-- | :-- |
 | 请求-响应语义 | `id` 必填；无响应既不能当作已执行，也不能当作未执行——**调用是否生效以宿主响应为准**。#77「不得把‘没报错’当‘已调度’」的协议层对应物：收到 `result` 才算成功，收到 `error` 视为未执行（副作用不发生），超时/无响应视为结果未知，插件不得据此重试出重复副作用（是否幂等由登记表 `idempotent` 字段声明，§6.7.2）。对偶约束：宿主只在服务调用未产生成功副作用时回 `error`，副作用已成功后不得改回 `error` |
 | 插件侧超时窗口 | 插件必须为每个 `host.invoke` 请求设置超时窗口，**最低 60s**（§2.1；建议值，待 owner 确认）：不得在窗口内判定失败或自动重试。窗口到期后调用处于“结果未知”状态——插件不得把它当作已执行或未执行；是否可安全重试由登记表 `idempotent` 决定（`false` 时不得自动重试）。插件超时是插件自身的等待策略，不构成协议级结果 |
-| `timeout` 错误的确定性规则 | 宿主 `kind=timeout`（§6.7.3）**仅在确认服务调用未执行时返回**——未派发、已取消或已回滚（副作用确定不发生）。结果未知时宿主**不得**以任何 `error` 表达“未知”：必须继续等待直至能给出确定的 `result` 或 `error`；宿主自身等待预算见 §2.1。因此“收到 `kind=timeout`”与“收到其它 `error`”同为“未执行”，语义一致，对偶约束不被破坏 |
+| `timeout` 错误的确定性规则 | 宿主 `kind=timeout`（§6.7.3）**仅在确认服务调用未执行时返回**——未派发、已取消或已回滚（副作用确定不发生）。结果未知时宿主**不得**以任何 `error` 表达“未知”：必须继续等待直至能给出确定的 `result` 或 `error`。§2.1 的宿主 60s 响应预算只约束“能给出确定结果”的正常时限，**不是硬期限**——预算到期但结果未知时宿主继续等待/完成取消回滚，不得改回 `kind=timeout`。因此“收到 `kind=timeout`”与“收到其它 `error`”同为“未执行”，语义一致，对偶约束不被破坏 |
 | 与能力协商的关系 | 不进入 §2.6 传输能力协商：`host.invoke` 不加入 `system.init` 的 `capabilities` 集合；其授权与可用性按 §6.5 闸门与 #76 登记表判定（禁用状态、`Since` 版本下界、capability 声明归属、批准状态与内容完整性均参与判定，§6.7.3），§6.2 的两套语义不得混用 |
 | payload 内联 | `params.params` 必须内联，不接受 `$eb_file` 引用（出现即 `-32602`，宿主不为 `host.invoke` 做 spool 认领）；授权检查基于帧本身。帧大小仍受 §2 的 8 MiB 上限约束；建议 `params.params` 保持在 `inline_limit`（1 MiB）内，更大载荷通道由具体服务方法另行定义（建议值，待 owner 确认） |
 | 帧校验细节 | `params.params` **必填**（无参方法传 `{}`，省略即 `-32602`——不做“无参可省略”的值级宽容，减少宿主实现分支）；`params` 的未知成员按 `deny_unknown_fields` 语义拒绝（`-32602`）。帧级非法与形状非法的归类边界：`-32600` = 不是合法 JSON-RPC 请求帧（缺 `jsonrpc`/`method`、`jsonrpc` ≠ `"2.0"`、`id` 为 `null` 等）；`-32602` = 帧合法但 `host.invoke` 的 `params` 形状非法。缺 `id` 成员（即 JSON-RPC 通知帧）不满足 `host.invoke` 请求-响应语义：宿主**不回任何帧**（JSON-RPC 规定通知不得响应）、不进入闸门、不置 `Dead`，是否记日志归宿主实现；`id` 为 `null` 归 `-32600`，可提取 id 时以 `-32600` 同 id 回应，否则整帧忽略。所有帧级/形状级错误（`-32600`/`-32602`）不推送 `plugin.call_rejected`、不写兜底记录 |
@@ -831,19 +844,27 @@ ScheduleService，EvoBuddy#77），替代继续膨胀 `host.action` 封闭 type 
    缺省、未知成员、`$eb_file` 引用；§6.7.1 帧校验细节）。
 3. **登记表 / 版本查找**：按 `(service, method)` 查 #76 登记表并核对宿主版本 ≥ `Since`；
    未登记或版本低于 `Since` → `-32601`（按未知 service/method）。
-4. **capability 声明归属**：取登记条目的 `capability`，校验它在插件当前声明集合与批准指纹中；
-   不在 → `-32000`，reason `undeclared`（不得按 §2.6 老插件全集兜底）。
+4. **capability 声明归属**：取登记条目的 `capability`，校验它在插件**当前声明集合**中
+   （§6.2，缺省空集合），且该名字已登记于宿主能力目录；不在 → `-32000`，reason
+   `undeclared`（不得按 §2.6 老插件全集兜底）。**本步只做声明归属校验，不读批准记录**：
+   能力已声明但从未批准 / 批准状态 `pending` 属第 5 步，返回 `not_approved`；当前声明新增了
+   批准指纹中没有的能力同样归第 5 步的指纹比对，返回 `fingerprint_changed`，均不在此步误报
+   `undeclared`。
 5. **批准状态与指纹 / 内容复核**（§6.5 / §6.6.2）：按 §6.5 状态→拒因映射表给出唯一
-   `not_approved` / `revoked` / `fingerprint_changed` / `integrity_unavailable`。
+   `not_approved` / `revoked` / `fingerprint_changed` / `integrity_unavailable`。第 5 步内部
+   条件两两互斥、按映射表行序评估：`内容复核失败` 定义为“哈希**可计算**且与批准值不一致”
+   （→ `fingerprint_changed`）；`完整性不可用` 定义为“无法计算/读取哈希，或批准存储不可评估”
+   （→ `integrity_unavailable`）。两个条件不可能同时成立，故第 5 步内结果协议级唯一，不依赖
+   宿主实现次序。
 6. **执行**：调用服务方法；执行期失败按错误分类（`kind`）返回。
 
 **多错误优先级唯一规则**：多个条件同时成立时，结果（`code` + `reason`/`kind`）由**闸门顺序中
 最早触发的一步唯一确定**，后续步骤不再评估。例如：禁用 + 未知方法 → `disabled`；未声明
 capability + `not_approved` → `undeclared`；`revoked` + `fingerprint_changed` → `revoked`；
-参数形状非法 + 未批准 → `-32602`；`integrity_unavailable` + 内容变化 → 按第 5 步实现先评估
-到哪一项即返回哪一项（两项均在同一步内，宿主实现波次应固定内部评估次序，同一宿主版本内
-结果必须确定）。每次调用独立走完整闸门，不缓存闸门结果：启用后重扫、并发调用均按同一顺序
-逐帧判定。
+参数形状非法 + 未批准 → `-32602`；`integrity_unavailable` + 内容变化 → **不可能并发**：两项
+在第 5 步内按定义互斥（见第 5 步——哈希可算且不一致才是 `fingerprint_changed`，算不出/存储
+不可评估才是 `integrity_unavailable`），任一具体调用只满足其一，结果协议级唯一。每次调用独立
+走完整闸门，不缓存闸门结果：启用后重扫、并发调用均按同一顺序逐帧判定。
 
 **兜底记录规则**：闸门第 1、4、5 步（授权拒绝，`-32000` + `reason`）必须推送
 `plugin.call_rejected` 事件并写宿主侧兜底记录（§6.5）；第 2、3 步（`-32600`/`-32601`/
@@ -857,7 +878,8 @@ capability + `not_approved` → `undeclared`；`revoked` + `fingerprint_changed`
 | :-- | :-- | :-- | :-- |
 | 未知 `service` / `method`（含宿主版本 < `Since`） | `-32601` | — | 与未知 `cmd` 口径一致（§2.1）；不认识 `host.invoke` 的老宿主按 §6.7.1 Bootstrap 窗口忽略整帧 |
 | 形状非法（缺必填成员 / `params.params` 含 `$eb_file` / 类型不符） | `-32602` | — | 不置 `Dead` |
-| 授权拒绝（§6.5 矩阵全部场景） | `-32000` | `{service, method, capability, reason}` | `capability` 取自登记条目；`reason` 取值与 `plugin.call_rejected` 事件一致（§6.5）：`undeclared` / `not_approved` / `revoked` / `fingerprint_changed` / `integrity_unavailable` / `disabled`。唯一例外：`disabled` 在闸门第 1 步触发，此时尚未查登记表，`capability` 以 `null` 填充，事件与兜底记录中同名成员同样为 `null`；同时推送事件并写宿主侧兜底记录 |
+| 授权拒绝（§6.5 矩阵全部场景） | `-32000` | `{service, method, capability, reason}` | `capability` 取自登记条目；`reason` 取值与 `plugin.call_rejected` 事件一致（§6.5）：`undeclared` / `not_approved` / `revoked` / `fingerprint_changed` / `integrity_unavailable` / `disabled`。唯一例外：`disabled` 在闸门第 1 步触发，此时尚未查登记表——`capability` 恒为 `null`，`service`/`method` 取帧 `params` 中可提取的同名字段（缺失或类型不符为 `null`），事件与兜底记录中三字段取同值（§6.5）；同时推送事件并写宿主侧兜底记录 |
+| 帧级非法（不是合法 JSON-RPC 请求：缺 `jsonrpc`/`method`、`jsonrpc` ≠ `"2.0"`、`id` 为 `null` 等，§6.7.1 帧校验细节） | `-32600` | — | 可提取 `id` 时以 `-32600` 同 id 回应，否则整帧忽略；不推送 `plugin.call_rejected`、不写兜底记录、不置 `Dead` |
 | 服务执行失败（锁竞争 / 持久化失败 / 执行超时等） | `-32000` | `{service, method, kind}` | `kind` 试点至少区分 `contention` / `persistence` / `timeout`（对齐 EvoBuddy#77「区分性错误而非静默丢失」）；`kind=timeout` 仅在确认未执行时返回（§6.7.1）；参数校验失败归 `-32602`；服务失败不置 `Dead`，不推送 `plugin.call_rejected`、不写兜底记录 |
 
 授权拒绝与服务执行失败同用 `-32000`，以 `data.reason` / `data.kind` 机器区分：`data` 含
