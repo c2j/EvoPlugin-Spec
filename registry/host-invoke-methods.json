@@ -1,0 +1,277 @@
+{
+  "format_version": 1,
+  "kind": "evobuddy-host-invoke-method-registry",
+  "authority": "EvoBuddy#76 central registry — host.invoke method section (mutation=true first batch)",
+  "spec_anchor": "EvoPlugin-Spec spec/plugin-protocol.md §6.7.2",
+  "updated": "2026-12-20",
+  "status": "registered_candidates_not_open",
+  "entries_count": 4,
+  "since_basis": "Current host tree version is 0.7.42 (EvoBuddy Cargo.toml [workspace.package].version), matching the existing HOST_INVOKE_METHODS read-only entries and #76 checklist convention. If 0.7.42 is already published without this implementation, the next release tag containing it is the real lower bound and Since must be backfilled before activation; no newer version number is fabricated here.",
+  "capabilities": [
+    {
+      "name": "schedule.write",
+      "catalog_status": "candidate_not_in_host_catalog",
+      "methods": ["schedule.schedule"],
+      "notes": "Spec §6.2/§6.7.2 example capability. Must be added to HOST_CAPABILITY_CATALOG before activation; declaring it is not approval (Spec §6.1)."
+    },
+    {
+      "name": "secrets.own",
+      "catalog_status": "in_host_catalog",
+      "methods": ["secrets.put", "secrets.delete", "secrets.clear"],
+      "notes": "Already used by the existing mutation=false methods secrets.list/secrets.get. Opening mutation=true methods under the same capability does not change the approval fingerprint (capabilities set unchanged), so owner confirmation and clear UI disclosure/re-approval semantics are preconditions."
+    }
+  ],
+  "methods": [
+    {
+      "service": "schedule",
+      "method": "schedule",
+      "capability": "schedule.write",
+      "mutation": true,
+      "idempotent": false,
+      "Since": "0.7.42"
+    },
+    {
+      "service": "secrets",
+      "method": "put",
+      "capability": "secrets.own",
+      "mutation": true,
+      "idempotent": true,
+      "Since": "0.7.42"
+    },
+    {
+      "service": "secrets",
+      "method": "delete",
+      "capability": "secrets.own",
+      "mutation": true,
+      "idempotent": true,
+      "Since": "0.7.42"
+    },
+    {
+      "service": "secrets",
+      "method": "clear",
+      "capability": "secrets.own",
+      "mutation": true,
+      "idempotent": true,
+      "Since": "0.7.42"
+    }
+  ],
+  "read_only_counterparts_snapshot": [
+    {
+      "service": "schedule",
+      "method": "list",
+      "capability": "schedule.read",
+      "mutation": false,
+      "idempotent": true,
+      "Since": "0.7.42"
+    },
+    {
+      "service": "schedule",
+      "method": "get",
+      "capability": "schedule.read",
+      "mutation": false,
+      "idempotent": true,
+      "Since": "0.7.42"
+    },
+    {
+      "service": "secrets",
+      "method": "list",
+      "capability": "secrets.own",
+      "mutation": false,
+      "idempotent": true,
+      "Since": "0.7.42"
+    },
+    {
+      "service": "secrets",
+      "method": "get",
+      "capability": "secrets.own",
+      "mutation": false,
+      "idempotent": true,
+      "Since": "0.7.42"
+    }
+  ],
+  "annotations": {
+    "schedule.schedule": {
+      "status": "candidate_not_open",
+      "summary": "Persist one one-shot prompt schedule and return its PlanId after the write is durable.",
+      "params_shape": {
+        "title": "string, non-empty after trim",
+        "prompt": "string, non-empty after trim",
+        "delay_secs": "integer > 0",
+        "scope": "one of \"task\" | \"cross\""
+      },
+      "result_shape": {
+        "plan_id": "string (ScheduleService PlanId)"
+      },
+      "side_effects": [
+        "Takes the host schedule-file exclusive lock and appends one once job to the host schedule state under ~/.evobuddy (scheduled.json) using the host's atomic save path.",
+        "Returns only after persistence succeeds; the new job later produces a user-visible scheduled prompt dispatch when due.",
+        "Does not touch other jobs, plugin files, or network state."
+      ],
+      "failure_strategy": {
+        "authorization_rejection": "Gate steps 1/4/5 return -32000 with reason and trigger plugin.call_rejected + fallback record; no schedule side effect.",
+        "invalid_params": "Empty title/prompt, delay_secs == 0, wrong types or unknown members return -32602; no side effect and no rejection event/record.",
+        "lock_contention": "Lock busy maps to -32000 with data.kind = contention; nothing is written (confirmed not executed).",
+        "persistence_failed": "Load/lock/save failure maps to -32000 with data.kind = persistence; no new job is created and existing state is left in place where possible (confirmed not executed).",
+        "timeout_or_unknown": "Host returns kind=timeout only when confirmed not executed. If the plugin's own timeout window expires or no response arrives, the result is unknown; because idempotent=false the plugin must NOT auto-retry. Surface result-unknown to the user; a later schedule.list may be used to reconcile but is not a substitute for an idempotency key.",
+        "explicit_error_vs_result": "Per §6.7.1, result = executed/persisted; error = not executed. Host must never return error after the job was persisted."
+      },
+      "dual_methods": ["schedule.list", "schedule.get"],
+      "dual_relation": "schedule.list and schedule.get are mutation=false reads under the separate schedule.read capability. After a successful schedule.schedule, the returned plan_id is observable via schedule.get and the job appears in schedule.list; before success (or after an explicit error) neither read reflects the call. Reads are idempotent=true and require approval for schedule.read, while this mutation requires schedule.write, so an existing schedule.read approval does not authorize it.",
+      "open_blockers": [
+        "schedule.write must be added to the host capability catalog (currently absent).",
+        "Host handler for schedule.write (ScheduleService adapter) and result-shape mapping must be wired; capability_gate stays in front.",
+        "Known #77 phase-1 P3 gaps to close or explicitly accept before activation: cross-process fresh_id same-millisecond collision and no upper bound on delay_secs.",
+        "Approval UI must present mutation methods distinctly and require a declaration/approval that includes schedule.write."
+      ]
+    },
+    "secrets.put": {
+      "status": "candidate_not_open",
+      "summary": "Store or overwrite one secret in the calling plugin's host-derived secrets namespace.",
+      "params_shape": {
+        "name": "string, canonical plugin entry name (no namespace, no reserved name)",
+        "value": "string, inline payload within documented value-size cap"
+      },
+      "result_shape": {},
+      "side_effects": [
+        "Persists a fail-closed audit intent line (metadata only, never the secret value or a derivative), then writes an enveloped value to the OS keyring backend under the plugin's namespace.",
+        "Same name overwrites the previous value; the namespace is derived by the host from the plugin id and never accepted from params.",
+        "Append-only audit lines grow per call; idempotency is defined over the managed secret state (the keyring entry), not the audit provenance log."
+      ],
+      "failure_strategy": {
+        "authorization_rejection": "Gate steps 1/4/5 return -32000 with reason and trigger plugin.call_rejected + fallback record; no keyring or audit-domain write occurs before the gate.",
+        "invalid_params": "Missing/wrong-typed name or value, invalid entry name, or oversize value return -32602; no secret is written (an audit rejection line may be recorded).",
+        "audit_unavailable": "If the audit intent line cannot be durably persisted, the operation fails closed before the backend write; error confirms the secret was not stored.",
+        "backend_unavailable_or_locked": "Keyring unavailable/locked/backend failure maps to an explicit -32000 service error (kind persistence/unavailable per host mapping); it must never fall back to plaintext and must only be returned when the entry was not successfully updated. No plugin.call_rejected event or fallback record.",
+        "timeout_or_unknown": "If the plugin times out with unknown result, idempotent=true allows safe retry of the same name/value; final state is identical to a single successful call.",
+        "explicit_error_vs_result": "Host must not return error after the keyring update succeeded; a lost response followed by retry converges to the same stored value."
+      },
+      "dual_methods": ["secrets.get", "secrets.list", "secrets.delete", "secrets.clear"],
+      "dual_relation": "secrets.get returns the stored value and secrets.list includes the name; secrets.delete removes the single entry and secrets.clear empties the namespace. All four under secrets.own share one capability, so approval scope must be made explicit before opening mutation=true methods under a capability already approved for reads.",
+      "open_blockers": [
+        "Owner adjudication: secrets.own already covers mutation=false read methods; whether mutation methods stay under secrets.own or move to a distinct capability (e.g. secrets.write) is a prerequisite, because adding methods under the same capability leaves the approval fingerprint unchanged.",
+        "Host secrets handler must be wired behind the capability gate and must not expose a namespace override parameter.",
+        "Backend failure contract must guarantee error is returned only when no secret update succeeded."
+      ]
+    },
+    "secrets.delete": {
+      "status": "candidate_not_open",
+      "summary": "Delete one named secret from the calling plugin's own namespace.",
+      "params_shape": {
+        "name": "string, canonical plugin entry name (no namespace, no reserved name)"
+      },
+      "result_shape": {
+        "deleted": "boolean recommended (true if removed, false if already absent); final shape fixed by host wiring and documented for plugin authors"
+      },
+      "side_effects": [
+        "Persists an audit intent line, then deletes the single keyring entry in the plugin's namespace; irreversible for the secret value.",
+        "Deleting an absent entry leaves domain state unchanged; audit provenance is append-only.",
+        "Cannot address another plugin's namespace or host-reserved names."
+      ],
+      "failure_strategy": {
+        "authorization_rejection": "Gate steps 1/4/5 return -32000 with reason and trigger plugin.call_rejected + fallback record; no delete occurs.",
+        "invalid_params": "Missing/wrong-typed or invalid entry name returns -32602; no secret is deleted (an audit rejection line may be recorded).",
+        "not_found": "Underlying SecretsError::NotFound (already absent) must not become an authorization rejection. Recommended host adapter normalization: return a deterministic success result (e.g. {\"deleted\": false}) so idempotent retry has a coherent outcome; if surfaced as an explicit service error, it must be a documented -32000 kind with no side effect.",
+        "backend_unavailable_or_locked": "Keyring unavailable/locked/backend failure maps to an explicit -32000 service error; only returned when the entry was not deleted. No plugin.call_rejected event or fallback record.",
+        "timeout_or_unknown": "If the result is unknown (plugin timeout/no response), idempotent=true permits safe retry: retry deletes the entry if still present or reports the already-absent outcome; no duplicate side effect is possible.",
+        "explicit_error_vs_result": "Host must not return error after the delete succeeded; audit failure before backend delete fails closed with the entry intact."
+      },
+      "dual_methods": ["secrets.get", "secrets.list", "secrets.put"],
+      "dual_relation": "Inverse of secrets.put; after success secrets.list no longer lists name and secrets.get reports not found. Same secrets.own capability as reads and writes, so the same approval-scope precondition applies.",
+      "open_blockers": [
+        "Host adapter must define the not_found mapping (recommended success with deleted=false) and document it for plugin authors.",
+        "Same secrets.own capability-scope adjudication as secrets.put.",
+        "Host secrets handler wiring behind the capability gate."
+      ]
+    },
+    "secrets.clear": {
+      "status": "candidate_not_open",
+      "summary": "Delete every secret entry in the calling plugin's own namespace and report the count.",
+      "params_shape": {},
+      "result_shape": {
+        "count": "integer, number of entries removed"
+      },
+      "side_effects": [
+        "Persists one audit secrets.clear line with the entry count, then deletes every entry in the plugin's host-derived namespace.",
+        "Irreversible for all cleared secret values; touches no other namespace and never exposes secret values in audit records.",
+        "On an already empty namespace final state is unchanged (count 0); audit provenance is append-only."
+      ],
+      "failure_strategy": {
+        "authorization_rejection": "Gate steps 1/4/5 return -32000 with reason and trigger plugin.call_rejected + fallback record; no entry is deleted.",
+        "invalid_params": "Only an inline empty params object is accepted; unknown members or $eb_file references return -32602; no entry is deleted.",
+        "partial_failure_BLOCKER": "Current SecretsSession::clear deletes entries in a loop and returns error if one delete fails after earlier deletes succeeded. That would return error after a durable side effect, violating the §6.7.1 dual constraint. Before activation the host must make clear all-or-nothing, or report a success result carrying partial/remaining information, or otherwise guarantee no side effect before an error; until then this entry stays closed.",
+        "backend_unavailable_or_locked": "Keyring unavailable/locked/backend failure must follow the fixed partial-failure semantics above; never a silent partial success and never a plaintext fallback.",
+        "timeout_or_unknown": "If the result is unknown, idempotent=true permits safe retry of clear; retry converges to an empty namespace (possibly count 0).",
+        "explicit_error_vs_result": "Host must not return error after any entry was deleted unless the fixed partial-failure contract explicitly defines that outcome."
+      },
+      "dual_methods": ["secrets.list", "secrets.get", "secrets.put"],
+      "dual_relation": "Removes everything enumerated by secrets.list and makes every prior secrets.get miss; inverse of secrets.put across the whole namespace. Same secrets.own capability as reads and writes, so the same approval-scope precondition applies.",
+      "open_blockers": [
+        "Partial-failure/error contract must be fixed before activation (§6.7.1 violation otherwise).",
+        "Same secrets.own capability-scope adjudication as secrets.put/secrets.delete.",
+        "Host secrets handler wiring behind the capability gate."
+      ]
+    }
+  },
+  "preconditions": [
+    {
+      "id": "P1",
+      "title": "Phase-2 approval enforcement and content integrity are live",
+      "status": "met_in_host_main_pending_release_verification",
+      "detail": "EvoPlugin-Spec#2 is closed and host #75/#110/#111 wired approval state + content recheck behind the six-step gate. Activation still requires the normal host test proof that every mutation entry passes all six steps and has no bypass."
+    },
+    {
+      "id": "P2",
+      "title": "Owner adjudication on capability mapping",
+      "status": "open",
+      "detail": "Decide whether secrets mutations stay under secrets.own (already approved for reads; fingerprint unchanged) or use a separate capability. schedule.write must be added to the host catalog; declaring any capability is still not approval (Spec §6.1)."
+    },
+    {
+      "id": "P3",
+      "title": "Host registry/handler wiring and capability catalog update",
+      "status": "open",
+      "detail": "EvoBuddy crates/eb-api/src/registry.rs must add these six-tuples and catalog entries; DefaultInvokeExecutor/capability handlers must implement each method behind the same gate; unavailable must not masquerade as success."
+    },
+    {
+      "id": "P4",
+      "title": "Mutation-aware approval UI and disclosure",
+      "status": "open_parallel_worker",
+      "detail": "Settings/plugin UI must visibly distinguish mutation=true methods, show which capability grants them, and trigger explicit re-approval or disclosure where a capability already approved for reads gains write methods."
+    },
+    {
+      "id": "P5",
+      "title": "Close mutation failure-semantics blockers",
+      "status": "open",
+      "detail": "secrets.clear partial-failure error contract; secrets.delete not_found mapping; secrets.put/delete error-only-when-no-side-effect guarantee; schedule.schedule delay_secs upper bound and fresh_id cross-process collision (#77 phase-1 P3)."
+    },
+    {
+      "id": "P6",
+      "title": "Release/version and registry reconciliation",
+      "status": "open",
+      "detail": "Confirm the real Since lower bound at release (0.7.42 tree version vs already-published v0.7.42 tag); keep the host Rust table and this JSON tuple-for-tuple identical; no push/activation is part of this document change."
+    }
+  ],
+  "suggested_opening_sequence": [
+    "Keep this batch closed (registered candidates, not open) while P1-P6 are resolved.",
+    "Open mutation=false read paths first as already staged; they must still pass the full gate with approval.",
+    "Then secrets.put (idempotent, fail-closed, namespace-confined).",
+    "Then secrets.delete (idempotent, namespace-confined, with defined not_found mapping).",
+    "Then schedule.schedule (non-idempotent; after input/ID hardening and result-shape wiring).",
+    "Last: secrets.clear (broadest irreversible scope; only after partial-failure contract is fixed)."
+  ],
+  "handoff_contract": {
+    "canonical_path": "registry/host-invoke-methods.json",
+    "human_doc": "registry/host-invoke-methods.md",
+    "methods_entries_exact_keys": ["service", "method", "capability", "mutation", "idempotent", "Since"],
+    "host_field_mapping": {
+      "Since": "since"
+    },
+    "rules": [
+      "Consumer reads the methods array as the six-tuple table; each entry must have exactly the six keys with boolean mutation/idempotent and string Since.",
+      "No default for idempotent; missing or non-boolean entry is invalid.",
+      "service/method/capability follow §6.2/§6.7.2 syntax; (service, method) pairs are unique.",
+      "status=registered_candidates_not_open means do not activate any entry until preconditions and its open_blockers are closed.",
+      "Runtime authorization must use the host's compiled/pinned registry and approval store, never fetch this JSON at call time.",
+      "Capabilities array is the catalog-sync checklist; adding a capability to a manifest never grants authorization by itself."
+    ]
+  }
+}
