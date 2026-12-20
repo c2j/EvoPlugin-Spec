@@ -13,7 +13,7 @@ spec/plugin-protocol.md     协议规范（v1）：清单、进程协议、页�
 spec/plugin.schema.json     plugin.json 的 JSON Schema（draft 2020-12）
 conformance/run.py          一致性测试 harness（扮演宿主侧协议，仅用 Python 标准库）
 web/                        共享工作台前端（React + Tailwind v3，Chrome 86 安全）
-registry/                   #76 host.invoke 方法登记表（mutation=true 首批候选 + 机器可读 JSON）
+registry/                   #76 host.invoke 方法登记表（mutation=true 首批候选 + 机器可读 JSON/schema/校验器）
 scripts/build-all.sh        构建 Rust / TypeScript / Java 后端
 scripts/sync-web-dist.sh    把 web/dist 同步到各示例的 web-dist/
 examples/
@@ -105,7 +105,8 @@ EVOBUDDY_PLUGIN_DIRS=/path/to/EvoPlugin-Spec/examples/python \
   [spec/plugin-protocol.md](spec/plugin-protocol.md) §6.7；内容完整性覆盖范围、复核时机、
   TOCTOU 与降级语义见 §6.6。mutation=true 首批候选方法（未开放授权）及宿主接线接口约定见
   [registry/host-invoke-methods.md](registry/host-invoke-methods.md) 与
-  [registry/host-invoke-methods.json](registry/host-invoke-methods.json)。
+  [registry/host-invoke-methods.json](registry/host-invoke-methods.json)（closed schema 与校验器
+  同目录，`python3 -I registry/validate_registry.py`）。
 * **页面协议**：前端由宿主以每插件派生的 capability URL 提供静态服务、注入
   `window.__EVOBUDDY_BRIDGE__`，并提供 `POST /rpc`、`GET /events`（SSE）与 `POST /action`。
 
